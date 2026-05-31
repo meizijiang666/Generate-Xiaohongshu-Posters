@@ -150,27 +150,70 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!text)     { showErr('请先输入主题或文字内容'); return; }
     if (!serverOk) { showErr('本地服务器未启动，请先运行 python3 tool/server.py'); return; }
 
+    const btnTxt = document.getElementById('btn-txt');
     btn.disabled = true;
     btn.classList.add('loading');
     document.getElementById('btn-icon').textContent = '⏳';
-    document.getElementById('btn-txt').textContent  = 'AI 正在创作…';
+    btnTxt.textContent = 'AI 正在创作…';
+
+    // 设计阶段最慢，配个秒表让用户知道没卡死
+    let elapsed = 0, designing = true;
+    const timer = setInterval(() => {
+      elapsed++;
+      if (designing) btnTxt.textContent = `AI 正在设计排版… ${elapsed}s`;
+    }, 1000);
 
     try {
-      const res  = await fetch(SERVER + '/api/generate', {
+      const res = await fetch(SERVER + '/api/generate/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, style, size, persona })
       });
-      const data = await res.json();
-      if (data.error) { showErr(data.error); return; }
-      renderNote(data.results, data.note || '', persona);
+      if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+
+      const reader  = res.body.getReader();
+      const decoder = new TextDecoder();
+      let   buf = '', done = null, errMsg = null;
+
+      while (true) {
+        const { value, done: streamEnd } = await reader.read();
+        if (streamEnd) break;
+        buf += decoder.decode(value, { stream: true });
+
+        // 按 SSE 帧（空行分隔）解析
+        let sep;
+        while ((sep = buf.indexOf('\n\n')) !== -1) {
+          const frame = buf.slice(0, sep); buf = buf.slice(sep + 2);
+          let ev = 'message', payload = '';
+          for (const line of frame.split('\n')) {
+            if (line.startsWith('event:')) ev = line.slice(6).trim();
+            else if (line.startsWith('data:')) payload += line.slice(5).trim();
+          }
+          if (!payload) continue;
+          const d = JSON.parse(payload);
+
+          if (ev === 'progress') {
+            if (d.stage !== 'design') designing = false;
+            btnTxt.textContent = d.msg || '处理中…';
+          } else if (ev === 'done') {
+            done = d;
+          } else if (ev === 'error') {
+            errMsg = d.error;
+          }
+        }
+      }
+
+      if (errMsg)   { showErr(errMsg); return; }
+      if (!done)    { showErr('生成未完成，请重试'); return; }
+      renderNote(done.results, done.note || '', persona);
     } catch (e) {
-      showErr('请求失败：' + e.message.slice(0, 80));
+      showErr('请求失败：' + (e.message || '').slice(0, 80));
     } finally {
+      clearInterval(timer);
       btn.disabled = false;
       btn.classList.remove('loading');
       document.getElementById('btn-icon').textContent = '✦';
-      document.getElementById('btn-txt').textContent  = '重新生成';
+      btnTxt.textContent = '重新生成';
     }
   });
 

@@ -1,10 +1,11 @@
 import os
 import re
+import json
 import base64
 import tempfile
 import subprocess
 from pathlib import Path
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, Response, stream_with_context
 
 HERE = Path(__file__).parent
 app = Flask(__name__, static_folder=str(HERE))
@@ -67,17 +68,13 @@ def call_claude(prompt: str) -> str:
 def index():
     return send_from_directory(str(HERE), 'index.html')
 
-@app.route('/api/generate', methods=['POST'])
-def generate():
-    data    = request.json or {}
-    text    = data.get('text', '').strip()
-    style   = data.get('style', 'magazine')
-    size    = data.get('size', 'portrait')
-    persona = data.get('persona', '').strip()
+def run_generation(text, style, size, persona):
+    """生成卡片的核心流程，逐阶段 yield 进度事件。
 
-    if not text:
-        return jsonify({'error': '请输入文本内容'}), 400
-
+    yield 形式：('progress', {...})  过程进度
+                ('done',     {...})  最终结果（results + note）
+    出错时直接 raise，由调用方决定如何呈现。
+    """
     w, h = SIZE_MAP.get(size, (1080, 1350))
     persona_line = f"\n内容人设：{persona}" if persona else ""
 
@@ -104,49 +101,56 @@ def generate():
 风格：{style}，尺寸：{w}×{h}"""
 
     results = []
-    try:
-        html_output = call_claude(base_prompt)
 
-        # Strip markdown fences if present
-        if '```' in html_output:
-            html_output = re.sub(r'```[\w]*\n?', '', html_output)
+    yield ('progress', {'stage': 'design', 'msg': 'AI 正在设计排版…'})
+    html_output = call_claude(base_prompt)
 
-        # Split multi-card output
-        raw_parts = re.split(r'<!--\s*NEXT_CARD\s*-->', html_output)
-        card_htmls = []
-        for p in raw_parts:
-            p = p.strip()
-            if p.startswith('<!DOCTYPE') or '<html' in p[:500].lower():
-                card_htmls.append(p)
+    # Strip markdown fences if present
+    if '```' in html_output:
+        html_output = re.sub(r'```[\w]*\n?', '', html_output)
 
-        if not card_htmls:
-            preview = html_output[:120].replace('\n', ' ')
-            raise RuntimeError(f'模型返回了非 HTML 内容：{preview}…')
+    # Split multi-card output
+    raw_parts = re.split(r'<!--\s*NEXT_CARD\s*-->', html_output)
+    card_htmls = []
+    for p in raw_parts:
+        p = p.strip()
+        if p.startswith('<!DOCTYPE') or '<html' in p[:500].lower():
+            card_htmls.append(p)
 
-        for i, html in enumerate(card_htmls):
-            with tempfile.NamedTemporaryFile(suffix='.html', delete=False, mode='w', encoding='utf-8') as f:
-                f.write(html)
-                html_path = f.name
-            png_path = html_path.replace('.html', '.png')
+    if not card_htmls:
+        preview = html_output[:120].replace('\n', ' ')
+        raise RuntimeError(f'模型返回了非 HTML 内容：{preview}…')
 
-            try:
-                r = subprocess.run(
-                    [SHOT_SCRAPER, html_path,
-                     '--width', str(w), '--height', str(h),
-                     '--retina', '--wait', '2000', '-o', png_path],
-                    capture_output=True, text=True, timeout=90
-                )
-                if r.returncode != 0:
-                    return jsonify({'error': f'渲染失败: {r.stderr}'}), 500
-                with open(png_path, 'rb') as f:
-                    results.append({'image': base64.b64encode(f.read()).decode(), 'index': i + 1})
-            finally:
-                for p_path in (html_path, png_path):
-                    if os.path.exists(p_path): os.unlink(p_path)
+    total = len(card_htmls)
+    yield ('progress', {'stage': 'parsed', 'msg': f'已设计 {total} 张卡片，开始渲染', 'total': total})
 
-        # Generate XHS note text
-        persona_note = f"作者人设：{persona}。" if persona else ""
-        note_prompt = f"""你是小红书爆款内容创作者。{persona_note}基于主题「{text}」，写一篇配合视觉卡片的笔记文案。
+    for i, html in enumerate(card_htmls):
+        yield ('progress', {'stage': 'render', 'msg': f'渲染第 {i + 1}/{total} 张…',
+                            'current': i + 1, 'total': total})
+        with tempfile.NamedTemporaryFile(suffix='.html', delete=False, mode='w', encoding='utf-8') as f:
+            f.write(html)
+            html_path = f.name
+        png_path = html_path.replace('.html', '.png')
+
+        try:
+            r = subprocess.run(
+                [SHOT_SCRAPER, html_path,
+                 '--width', str(w), '--height', str(h),
+                 '--retina', '--wait', '2000', '-o', png_path],
+                capture_output=True, text=True, timeout=90
+            )
+            if r.returncode != 0:
+                raise RuntimeError(f'渲染失败: {(r.stderr or "")[:200]}')
+            with open(png_path, 'rb') as f:
+                results.append({'image': base64.b64encode(f.read()).decode(), 'index': i + 1})
+        finally:
+            for p_path in (html_path, png_path):
+                if os.path.exists(p_path): os.unlink(p_path)
+
+    # Generate XHS note text
+    yield ('progress', {'stage': 'note', 'msg': '正在撰写小红书文案…'})
+    persona_note = f"作者人设：{persona}。" if persona else ""
+    note_prompt = f"""你是小红书爆款内容创作者。{persona_note}基于主题「{text}」，写一篇配合视觉卡片的笔记文案。
 
 格式（严格遵守）：
 第 1 行：【标题，15字以内，吸引眼球】
@@ -157,15 +161,73 @@ def generate():
 
 只输出内容本身，不要任何前缀说明。"""
 
-        try:
-            note = call_claude(note_prompt)
-        except Exception:
-            note = ''
+    try:
+        note = call_claude(note_prompt)
+    except Exception:
+        note = ''
 
+    yield ('done', {'results': results, 'note': note})
+
+
+def _drain(text, style, size, persona):
+    """跑完整个 generator，只取最终结果（供非流式端点用）。"""
+    final = None
+    for event, payload in run_generation(text, style, size, persona):
+        if event == 'done':
+            final = payload
+    return final
+
+
+@app.route('/api/generate', methods=['POST'])
+def generate():
+    data    = request.json or {}
+    text    = data.get('text', '').strip()
+    style   = data.get('style', 'magazine')
+    size    = data.get('size', 'portrait')
+    persona = data.get('persona', '').strip()
+
+    if not text:
+        return jsonify({'error': '请输入文本内容'}), 400
+
+    try:
+        final = _drain(text, style, size, persona)
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+    return jsonify(final or {'results': [], 'note': ''})
 
-    return jsonify({'results': results, 'note': note})
+
+def _sse(event, data):
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@app.route('/api/generate/stream', methods=['OPTIONS'])
+def generate_stream_options():
+    return '', 204
+
+
+@app.route('/api/generate/stream', methods=['POST'])
+def generate_stream():
+    data    = request.json or {}
+    text    = data.get('text', '').strip()
+    style   = data.get('style', 'magazine')
+    size    = data.get('size', 'portrait')
+    persona = data.get('persona', '').strip()
+
+    if not text:
+        return jsonify({'error': '请输入文本内容'}), 400
+
+    def event_stream():
+        try:
+            for event, payload in run_generation(text, style, size, persona):
+                yield _sse(event, payload)
+        except Exception as e:
+            yield _sse('error', {'error': str(e)})
+
+    return Response(
+        stream_with_context(event_stream()),
+        mimetype='text/event-stream',
+        headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'},
+    )
 
 
 if __name__ == '__main__':

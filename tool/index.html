@@ -591,28 +591,54 @@ genBtn.addEventListener('click', async () => {
 
   setLoading(true);
   genStatus.className = 'gen-status';
+  genStatus.textContent = 'AI 正在设计排版…';
   const started = Date.now();
 
   try {
-    const res = await fetch('/api/generate', {
+    const res = await fetch('/api/generate/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, style: selectedStyle, size: selectedSize, count: selectedCount })
     });
-    const data = await res.json();
+    if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
 
-    if (data.error) {
-      // 截断过长错误，避免撑爆布局
-      const short = data.error.length > 80
-        ? data.error.slice(0, 80) + '…'
-        : data.error;
+    const reader  = res.body.getReader();
+    const decoder = new TextDecoder();
+    let   buf = '', done = null, errMsg = null;
+
+    while (true) {
+      const { value, done: streamEnd } = await reader.read();
+      if (streamEnd) break;
+      buf += decoder.decode(value, { stream: true });
+
+      let sep;
+      while ((sep = buf.indexOf('\n\n')) !== -1) {
+        const frame = buf.slice(0, sep); buf = buf.slice(sep + 2);
+        let ev = 'message', payload = '';
+        for (const line of frame.split('\n')) {
+          if (line.startsWith('event:')) ev = line.slice(6).trim();
+          else if (line.startsWith('data:')) payload += line.slice(5).trim();
+        }
+        if (!payload) continue;
+        const d = JSON.parse(payload);
+        if (ev === 'progress')   genStatus.textContent = d.msg || '处理中…';
+        else if (ev === 'done')  done = d;
+        else if (ev === 'error') errMsg = d.error;
+      }
+    }
+
+    if (errMsg) {
+      const short = errMsg.length > 80 ? errMsg.slice(0, 80) + '…' : errMsg;
       genStatus.textContent = '⚠ ' + short;
       genStatus.className = 'gen-status err';
-      console.error('[pretty-card error]', data.error);
-    } else {
+      console.error('[pretty-card error]', errMsg);
+    } else if (done) {
       const elapsed = ((Date.now() - started) / 1000).toFixed(1);
       genStatus.textContent = `完成 · ${elapsed}s`;
-      showResults(data.results);
+      showResults(done.results);
+    } else {
+      genStatus.textContent = '⚠ 生成未完成，请重试';
+      genStatus.className = 'gen-status err';
     }
   } catch (e) {
     genStatus.textContent = '连接失败，请检查服务器';
