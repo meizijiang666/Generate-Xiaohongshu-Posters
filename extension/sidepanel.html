@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pretty Card</title>
+<style>
+/* ─── TOKENS ─────────────────────────────────── */
+:root {
+  --bg:    #0a0a0a;
+  --card:  #141414;
+  --card2: #1c1c1c;
+  --bd:    rgba(255,255,255,0.07);
+  --acc:   #e8682a;
+  --acc-d: rgba(232,104,42,0.12);
+  --t1:    #f0f0f0;
+  --t2:    #888;
+  --t3:    #444;
+  --r:     16px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: -apple-system, 'Inter', 'SF Pro Display', 'PingFang SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── TWO VIEWS ──────────────────────────────── */
+.view {
+  position: fixed; inset: 0;
+  overflow-y: auto;
+  transition: opacity .22s ease, transform .22s ease;
+}
+.view.hidden { opacity: 0; pointer-events: none; transform: translateX(40px); }
+#view-form { background: var(--bg); color: var(--t1); }
+#view-note { background: #f7f7f7; color: #111; }
+
+/* ─── FORM: LAYOUT ───────────────────────────── */
+.form-inner {
+  padding: 12px;
+  display: flex; flex-direction: column; gap: 9px;
+  min-height: 100%;
+}
+
+/* header */
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--card); border: 1px solid var(--bd); border-radius: var(--r);
+}
+.h-left { display: flex; align-items: center; gap: 10px; }
+.h-icon {
+  width: 30px; height: 30px; background: var(--acc); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 900; color: #fff; letter-spacing: -1px; flex-shrink: 0;
+}
+.h-title { font-size: 14px; font-weight: 700; }
+.h-sub   { font-size: 10px; color: var(--t2); margin-top: 1px; }
+.h-brand { font-size: 10px; font-weight: 700; color: var(--acc); letter-spacing: 2.5px; }
+
+/* server bar */
+.server-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px;
+  background: var(--card); border: 1px solid var(--bd); border-radius: 10px;
+  font-size: 11px; color: var(--t2);
+}
+.dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--t3); flex-shrink: 0; transition: background .3s;
+}
+.dot.ok  { background: #4ade80; }
+.dot.err { background: #f87171; }
+#status-text { flex: 1; }
+.retry-btn {
+  background: none; border: none; color: var(--acc);
+  font-size: 11px; cursor: pointer; padding: 0; font-family: inherit;
+}
+
+/* section card */
+.sec {
+  background: var(--card); border: 1px solid var(--bd); border-radius: var(--r); padding: 12px;
+}
+.lbl {
+  font-size: 10px; font-weight: 600; color: var(--t2);
+  letter-spacing: 2px; text-transform: uppercase; margin-bottom: 9px;
+}
+
+/* textarea */
+textarea {
+  width: 100%; background: var(--card2); border: 1px solid var(--bd);
+  border-radius: 10px; color: var(--t1); font-size: 13px; line-height: 1.65;
+  padding: 10px 12px; resize: none; outline: none; font-family: inherit;
+  transition: border-color .2s;
+}
+textarea::placeholder { color: var(--t3); }
+textarea:focus { border-color: var(--acc); }
+#text-input   { height: 88px; }
+#persona-input { height: 66px; }
+
+/* style grid — 5 cols */
+.style-grid {
+  display: grid; grid-template-columns: repeat(5,1fr); gap: 6px;
+}
+.style-opt {
+  background: var(--card2); border: 2px solid transparent;
+  border-radius: 9px; padding: 5px 3px; cursor: pointer;
+  text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  transition: all .15s;
+}
+.style-opt:hover  { border-color: rgba(255,255,255,.12); }
+.style-opt.active { border-color: var(--acc); background: var(--acc-d); }
+.style-thumb { width: 100%; aspect-ratio: 3/4; border-radius: 5px; overflow: hidden; }
+.sn { font-size: 9px; font-weight: 600; color: var(--t2); }
+.style-opt.active .sn { color: var(--acc); }
+
+/* thumbnails */
+.t-mag { background:#ece7de;height:100%;padding:4px;display:flex;flex-direction:column;gap:2px; }
+.t-mag .sq{width:7px;height:7px;background:#1e1812}
+.t-mag .bar{width:12px;height:2px;background:#e8682a}
+.t-mag .blk{height:4px;background:#1e1812;border-radius:1px;opacity:.8}
+.t-mag .blk2{height:4px;width:60%;background:#e8682a;border-radius:1px}
+.t-mag .ln{height:1px;background:rgba(0,0,0,.15);margin:1px 0}
+.t-mag .row{display:flex;gap:2px;align-items:flex-start}
+.t-mag .n{font-family:Georgia,serif;font-size:9px;font-weight:900;color:rgba(232,104,42,.2);line-height:1}
+.t-mag .ls{flex:1;display:flex;flex-direction:column;gap:2px;margin-top:1px}
+.t-mag .l{height:2px;background:#1e1812;opacity:.4;border-radius:1px}
+
+.t-xhs{background:linear-gradient(135deg,#ffe0d6,#ffcab8);height:100%;padding:4px;display:flex;flex-direction:column;gap:2px;align-items:center}
+.t-xhs .xt{font-size:5px;font-weight:700;color:#d44}
+.t-xhs .xc{width:90%;background:rgba(255,255,255,.8);border-radius:3px;padding:2px;display:flex;gap:2px;align-items:center}
+.t-xhs .xl{flex:1;display:flex;flex-direction:column;gap:1px}
+.t-xhs .xll{height:2px;background:rgba(0,0,0,.3);border-radius:1px}
+
+.t-mor{background:#f0ede8;height:100%;padding:4px;display:flex;flex-direction:column;gap:2px}
+.t-mor .mb{width:16px;height:2px;border-radius:1px}
+.t-mor .mt{height:4px;border-radius:2px}
+.t-mor .ms{height:3px;border-radius:2px;opacity:.6}
+.t-mor .mr{display:flex;gap:2px;margin-top:1px}
+.t-mor .md{width:4px;height:4px;border-radius:50%}
+
+.t-min{background:#fff;height:100%;padding:4px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.t-min .nb{font-size:14px;font-weight:900;color:#111;line-height:1}
+.t-min .nl{height:1px;background:#111;margin:2px 0}
+.t-min .ns{height:2px;background:#111;border-radius:1px;opacity:.4}
+
+.t-poster{background:linear-gradient(135deg,#ddeeff,#f0f6ff,#fff);height:100%;padding:4px;display:flex;flex-direction:column;gap:2px}
+.t-poster .ptag{font-size:5px;background:#2563EB;color:#fff;padding:1px 3px;border-radius:100px;width:fit-content}
+.t-poster .ptit{font-size:12px;font-weight:900;color:#0a1628;line-height:1.1;margin-top:1px}
+.t-poster .psub{height:2px;width:65%;background:#2563EB;border-radius:1px;margin-top:2px}
+
+/* pills */
+.pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill {
+  padding: 5px 10px; border-radius: 100px;
+  background: var(--card2); border: 1.5px solid transparent;
+  font-size: 11px; font-weight: 500; color: var(--t2);
+  cursor: pointer; transition: all .13s; font-family: inherit;
+}
+.pill:hover  { border-color: rgba(255,255,255,.13); color: var(--t1); }
+.pill.active { border-color: var(--acc); color: var(--t1); background: var(--acc-d); }
+
+/* persona collapsible */
+.persona-hd {
+  display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer; margin-bottom: 0;
+}
+.persona-hd .lbl { margin-bottom: 0; }
+.toggle-icon { font-size: 11px; color: var(--t2); transition: transform .2s; }
+.persona-hd.open .toggle-icon { transform: rotate(180deg); }
+.persona-bd { max-height: 0; overflow: hidden; transition: max-height .28s ease, margin-top .2s; }
+.persona-bd.open { max-height: 90px; margin-top: 9px; }
+
+/* generate button */
+#gen-btn {
+  width: 100%; height: 46px;
+  background: var(--acc); border: none; border-radius: 13px;
+  color: #fff; font-size: 14px; font-weight: 700;
+  cursor: pointer; font-family: inherit;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  transition: all .15s; position: relative; overflow: hidden;
+}
+#gen-btn:hover:not(:disabled) { background: #f07030; transform: scale(1.012); }
+#gen-btn:active:not(:disabled) { transform: scale(0.97); }
+#gen-btn:disabled { opacity: .55; cursor: not-allowed; }
+#gen-btn.loading::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg,transparent,rgba(255,255,255,.15),transparent);
+  animation: shimmer 1.2s infinite;
+}
+@keyframes shimmer { from{transform:translateX(-100%)} to{transform:translateX(100%)} }
+
+/* error bar */
+.err-bar {
+  display: none; padding: 9px 12px; border-radius: 9px;
+  background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.25);
+  font-size: 12px; color: #f87171; line-height: 1.5;
+}
+.err-bar.on { display: block; }
+
+/* ─── NOTE VIEW ──────────────────────────────── */
+
+/* top bar */
+.note-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px;
+  background: #fff; border-bottom: 1px solid #eee;
+  position: sticky; top: 0; z-index: 20;
+  gap: 8px;
+}
+.back-btn {
+  display: flex; align-items: center; gap: 4px;
+  background: none; border: none; font-size: 14px; font-weight: 500; color: #333;
+  cursor: pointer; padding: 4px 0; font-family: inherit; flex-shrink: 0;
+}
+.back-btn:hover { color: #000; }
+.topbar-actions { display: flex; gap: 7px; }
+.pill-btn {
+  border: 1px solid #ddd; background: none; border-radius: 100px;
+  padding: 5px 11px; font-size: 11px; color: #555;
+  cursor: pointer; font-family: inherit; white-space: nowrap;
+}
+.pill-btn:hover { background: #f5f5f5; }
+
+/* XHS user row */
+.xhs-user {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px 8px; background: #fff;
+}
+.xhs-avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: linear-gradient(135deg,#ff6b6b,#e8682a);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; color: #fff; flex-shrink: 0;
+}
+.xhs-uname { font-size: 13px; font-weight: 600; color: #111; }
+.xhs-udesc { font-size: 11px; color: #aaa; margin-top: 1px; }
+.xhs-follow {
+  margin-left: auto; flex-shrink: 0;
+  padding: 4px 12px; border-radius: 100px;
+  border: 1px solid #fe2c55; color: #fe2c55;
+  font-size: 12px; font-weight: 600; background: none;
+  cursor: pointer; font-family: inherit;
+}
+
+/* carousel */
+.carousel-wrap { position: relative; background: #000; }
+.carousel {
+  display: flex;
+  overflow-x: auto; scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  max-height: 320px;
+}
+.carousel::-webkit-scrollbar { display: none; }
+.c-slide {
+  min-width: 100%; scroll-snap-align: start; flex-shrink: 0;
+  position: relative; display: flex; align-items: center; justify-content: center;
+  max-height: 320px;
+}
+.c-slide img { width: auto; height: 100%; max-height: 320px; max-width: 100%; object-fit: contain; display: block; }
+.slide-dl {
+  position: absolute; bottom: 10px; right: 10px;
+  background: rgba(0,0,0,.5); color: #fff; border: none;
+  padding: 5px 11px; border-radius: 100px; font-size: 11px;
+  cursor: pointer; font-family: inherit;
+}
+.slide-dl:hover { background: rgba(0,0,0,.7); }
+
+/* dots */
+.dots {
+  display: flex; justify-content: center; gap: 5px;
+  padding: 8px; background: #000;
+}
+.dots-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: rgba(255,255,255,.35); transition: all .2s;
+}
+.dots-dot.active { background: #fff; width: 14px; border-radius: 3px; }
+
+/* note content */
+.note-body {
+  background: #fff; padding: 14px 16px 10px;
+}
+.note-title {
+  font-size: 16px; font-weight: 700; color: #111; line-height: 1.4; margin-bottom: 10px;
+}
+.note-text {
+  font-size: 14px; color: #333; line-height: 1.85;
+  white-space: pre-wrap; word-break: break-word;
+}
+.note-tags {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px;
+}
+.note-tag {
+  font-size: 12px; color: #2A62FF;
+  background: rgba(42,98,255,.06);
+  padding: 3px 9px; border-radius: 100px; cursor: pointer;
+}
+.note-meta { font-size: 10px; color: #ccc; margin-top: 10px; padding-bottom: 4px; }
+
+/* action bar */
+.xhs-bar {
+  display: flex; align-items: center;
+  padding: 10px 14px; background: #fff; border-top: 1px solid #f0f0f0;
+  position: sticky; bottom: 0; gap: 0;
+}
+.comment-box {
+  flex: 1; height: 32px; background: #f5f5f5; border-radius: 16px;
+  display: flex; align-items: center; padding: 0 11px;
+  font-size: 12px; color: #aaa;
+}
+.xhs-icons { display: flex; gap: 16px; margin-left: 12px; }
+.icon-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  background: none; border: none; cursor: pointer; font-family: inherit; color: #555;
+}
+.icon-btn .ico { font-size: 18px; }
+.icon-btn small { font-size: 10px; color: #aaa; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ VIEW 1 · FORM ═══════════════ -->
+<div id="view-form" class="view">
+<div class="form-inner">
+
+  <div class="header">
+    <div class="h-left">
+      <div class="h-icon">PC</div>
+      <div><div class="h-title">Pretty Card</div><div class="h-sub">AI 可视化卡片生成器</div></div>
+    </div>
+    <div class="h-brand">VIBE</div>
+  </div>
+
+  <div class="server-bar">
+    <div class="dot" id="s-dot"></div>
+    <span id="status-text">正在检测本地服务器…</span>
+    <button class="retry-btn" id="retry-btn">重新检测</button>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">内容 / 主题</div>
+    <textarea id="text-input" placeholder="输入主题或粘贴文字…&#10;&#10;例：什么是 Vibe Coding / MCP vs CLI 的区别"></textarea>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">风格</div>
+    <div class="style-grid">
+
+      <div class="style-opt active" data-style="magazine">
+        <div class="style-thumb"><div class="t-mag">
+          <div style="display:flex;align-items:center;gap:3px"><div class="sq"></div><div style="flex:1;height:1px;background:rgba(0,0,0,.15)"></div></div>
+          <div class="bar"></div><div class="blk" style="width:85%"></div><div class="blk2"></div><div class="ln"></div>
+          <div class="row"><div class="n">1</div><div class="ls"><div class="l" style="width:80%"></div><div class="l" style="width:60%"></div></div></div>
+          <div class="row" style="margin-top:1px"><div class="n">2</div><div class="ls"><div class="l" style="width:70%"></div><div class="l" style="width:50%"></div></div></div>
+        </div></div>
+        <div class="sn">杂志风</div>
+      </div>
+
+      <div class="style-opt" data-style="xhs">
+        <div class="style-thumb"><div class="t-xhs">
+          <div class="xt">小红书</div>
+          <div class="xc"><span style="font-size:6px">✨</span><div class="xl"><div class="xll" style="width:100%"></div><div class="xll" style="width:70%"></div></div></div>
+          <div class="xc"><span style="font-size:6px">💡</span><div class="xl"><div class="xll" style="width:90%"></div><div class="xll" style="width:60%"></div></div></div>
+          <div class="xc"><span style="font-size:6px">🎯</span><div class="xl"><div class="xll" style="width:80%"></div><div class="xll" style="width:50%"></div></div></div>
+        </div></div>
+        <div class="sn">小红书</div>
+      </div>
+
+      <div class="style-opt" data-style="morandi">
+        <div class="style-thumb"><div class="t-mor">
+          <div class="mb" style="background:#b8c4c8"></div>
+          <div class="mt" style="width:85%;background:#b8c4c8"></div>
+          <div class="mt" style="width:65%;background:#c4a8a0"></div>
+          <div class="ms" style="width:90%;background:#a0a898"></div>
+          <div style="height:1px;background:rgba(0,0,0,.1);margin:2px 0"></div>
+          <div class="mr"><div class="md" style="background:#b8c4c8"></div><div style="flex:1;display:flex;flex-direction:column;gap:1px;margin-top:1px"><div class="ms" style="width:90%;background:#8a9890"></div><div class="ms" style="width:70%;background:#8a9890"></div></div></div>
+        </div></div>
+        <div class="sn">莫兰迪</div>
+      </div>
+
+      <div class="style-opt" data-style="minimal">
+        <div class="style-thumb"><div class="t-min">
+          <div class="nb">Mi<br>n</div>
+          <div class="nl"></div>
+          <div class="ns" style="width:90%"></div>
+          <div class="ns" style="width:70%"></div>
+        </div></div>
+        <div class="sn">极简</div>
+      </div>
+
+      <div class="style-opt" data-style="poster">
+        <div class="style-thumb"><div class="t-poster">
+          <div class="ptag">AI</div>
+          <div class="ptit">大<br>字<br>报</div>
+          <div class="psub"></div>
+        </div></div>
+        <div class="sn">大字报</div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="lbl">尺寸</div>
+    <div class="pill-row">
+      <button class="pill active" data-size="portrait">📱 竖版</button>
+      <button class="pill" data-size="square">⬜ 方版</button>
+      <button class="pill" data-size="landscape">🖥 横版</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="persona-hd" id="persona-hd">
+      <div class="lbl" style="margin-bottom:0">人设 / 博主风格（选填）</div>
+      <span class="toggle-icon">▾</span>
+    </div>
+    <div class="persona-bd" id="persona-bd">
+      <textarea id="persona-input" placeholder="例：我是专注 AI 工具分享的设计师，风格简洁干货向，喜欢用实用主义角度讲清楚概念"></textarea>
+    </div>
+  </div>
+
+  <button id="gen-btn">
+    <span id="btn-icon">✦</span>
+    <span id="btn-txt">生成卡片</span>
+  </button>
+
+  <div class="err-bar" id="err-bar"></div>
+
+</div>
+</div>
+
+<!-- ═══════════════ VIEW 2 · NOTE ═══════════════ -->
+<div id="view-note" class="view hidden">
+
+  <div class="note-topbar">
+    <button class="back-btn" id="back-btn">‹ 返回修改</button>
+    <div class="topbar-actions">
+      <button class="pill-btn" id="copy-note-btn">📋 复制文案</button>
+      <button class="pill-btn" id="dl-all-btn">↓ 下载全部</button>
+    </div>
+  </div>
+
+  <div class="xhs-user">
+    <div class="xhs-avatar" id="xhs-avatar">你</div>
+    <div>
+      <div class="xhs-uname" id="xhs-uname">我的笔记</div>
+      <div class="xhs-udesc">刚刚 · 📍 </div>
+    </div>
+    <button class="xhs-follow">+ 关注</button>
+  </div>
+
+  <div class="carousel-wrap">
+    <div class="carousel" id="carousel"></div>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="note-body">
+    <div class="note-title" id="note-title"></div>
+    <div class="note-text"  id="note-text"></div>
+    <div class="note-tags"  id="note-tags"></div>
+    <div class="note-meta">由 Pretty Card 辅助生成，仅供参考</div>
+  </div>
+
+  <div class="xhs-bar">
+    <div class="comment-box">说点什么…</div>
+    <div class="xhs-icons">
+      <button class="icon-btn" id="like-btn"><span class="ico">🤍</span><small id="like-lbl">收藏</small></button>
+      <button class="icon-btn"><span class="ico">💬</span><small>评论</small></button>
+      <button class="icon-btn"><span class="ico">↗</span><small>分享</small></button>
+    </div>
+  </div>
+
+</div>
+
+<script src="sidepanel.js"></script>
+</body>
+</html>

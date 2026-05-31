@@ -1,0 +1,25 @@
+# ---- 通用 ----
+.DS_Store
+*.log
+.env*
+build/
+dist/
+
+# IDE / 编辑器
+.vscode/
+.idea/
+*.swp
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# ---- 项目生成产物（运行时截图，不入库）----
+*.png
+test-output*.png
+tool-output.png

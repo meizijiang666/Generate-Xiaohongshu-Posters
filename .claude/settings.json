@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(shot-scraper install *)",
+      "Bash(shot-scraper --version)",
+      "Skill(update-config)",
+      "Skill(update-config:*)",
+      "Bash(shot-scraper vibe-card.html --width 1080 --height 1350 --retina --wait 2000 -o vibe-card.png)",
+      "Bash(mkdir -p \"/Users/abby-jiang/小红书海报生成/.claude/skills/pretty-card\")",
+      "Edit(/.claude/skills/pretty-card/**)",
+      "Bash(shot-scraper what-is-vibe-coding.html --width 1080 --height 1350 --retina --wait 2000 -o what-is-vibe-coding.png)",
+      "Bash(shot-scraper mcp-vs-cli.html --width 1080 --height 1350 --retina --wait 2000 -o mcp-vs-cli.png)",
+      "Bash(python3 server.py)",
+      "Bash(curl -s http://localhost:8080)",
+      "Bash(curl -s http://localhost:8080/)",
+      "Bash(pkill -f \"python3 server.py\")",
+      "Bash(lsof -ti:8080)",
+      "Bash(xargs kill -9)",
+      "Bash(python3 -c ' *)",
+      "Bash(claude --version)",
+      "Bash(claude -p \"respond with just: HELLO\")",
+      "Bash(curl -s -o /dev/null -w 'HTTP %{http_code}' http://localhost:8080/)",
+      "Bash(/usr/local/bin/claude --print)"
+    ],
+    "additionalDirectories": [
+      "/Users/abby-jiang/小红书海报生成/.claude/skills"
+    ]
+  }
+}

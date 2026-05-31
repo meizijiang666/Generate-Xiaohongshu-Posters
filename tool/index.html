@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pretty Card</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --card: #141414;
+    --card-2: #1c1c1c;
+    --border: rgba(255,255,255,0.07);
+    --border-hover: rgba(255,255,255,0.13);
+    --accent: #e8682a;
+    --accent-dim: rgba(232,104,42,0.15);
+    --text: #f0f0f0;
+    --text-2: #888;
+    --text-3: #555;
+    --radius: 24px;
+    --gap: 16px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, 'Inter', 'SF Pro Display', 'Noto Sans SC', sans-serif;
+    min-height: 100vh;
+    padding: 32px 24px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── BENTO GRID ── */
+  .bento {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-areas:
+      "title title title brand"
+      "input input style style"
+      "input input size  count"
+      "input input gen   gen"
+      "result result result result";
+    gap: var(--gap);
+  }
+
+  /* ── BASE CARD ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+    border-color: var(--border-hover);
+  }
+
+  /* ── TITLE CARD ── */
+  .card-title {
+    grid-area: title;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 24px 32px;
+    min-height: 100px;
+  }
+  .title-icon {
+    width: 52px; height: 52px;
+    background: var(--accent);
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+    flex-shrink: 0;
+  }
+  .title-text h1 {
+    font-size: 26px; font-weight: 700; letter-spacing: -0.5px;
+    line-height: 1.2;
+  }
+  .title-text p { color: var(--text-2); font-size: 14px; margin-top: 4px; }
+
+  /* ── BRAND CARD ── */
+  .card-brand {
+    grid-area: brand;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 100px;
+    background: var(--card-2);
+  }
+  .brand-badge {
+    font-size: 20px; font-weight: 900; letter-spacing: 3px;
+    color: var(--accent);
+  }
+  .brand-sub { font-size: 11px; color: var(--text-3); letter-spacing: 2px; }
+
+  /* ── INPUT CARD ── */
+  .card-input {
+    grid-area: input;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 380px;
+  }
+  .card-label {
+    font-size: 12px; font-weight: 600; letter-spacing: 2px;
+    color: var(--text-2); text-transform: uppercase;
+  }
+  textarea {
+    flex: 1;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.7;
+    padding: 18px 20px;
+    resize: none;
+    outline: none;
+    font-family: inherit;
+    transition: border-color 0.2s;
+  }
+  textarea::placeholder { color: var(--text-3); }
+  textarea:focus { border-color: var(--accent); }
+  .input-hint { font-size: 12px; color: var(--text-3); }
+  .input-hint span { color: var(--accent); }
+
+  /* ── STYLE CARD ── */
+  .card-style {
+    grid-area: style;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .style-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    flex: 1;
+  }
+  .style-option {
+    background: var(--card-2);
+    border: 2px solid transparent;
+    border-radius: 16px;
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+  }
+  .style-option:hover { border-color: var(--border-hover); transform: translateY(-2px); }
+  .style-option.active { border-color: var(--accent); background: var(--accent-dim); }
+  .style-thumb {
+    width: 100%; aspect-ratio: 4/5;
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+  .style-name { font-size: 12px; font-weight: 600; color: var(--text-2); letter-spacing: 1px; }
+  .style-option.active .style-name { color: var(--accent); }
+
+  /* Style thumbnails */
+  .thumb-mag {
+    background: #ece7de;
+    height: 100%;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .thumb-mag .t-head { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; }
+  .thumb-mag .t-sq { width: 12px; height: 12px; background: #1e1812; flex-shrink: 0; }
+  .thumb-mag .t-line { flex: 1; height: 1px; background: rgba(0,0,0,0.2); }
+  .thumb-mag .t-bar { width: 20px; height: 2px; background: #e8682a; }
+  .thumb-mag .t-big { width: 80%; height: 10px; background: #1e1812; border-radius: 1px; opacity: 0.85; }
+  .thumb-mag .t-big2 { width: 60%; height: 10px; background: #e8682a; border-radius: 1px; }
+  .thumb-mag .t-sub { width: 90%; height: 2px; background: rgba(0,0,0,0.2); margin-top: 2px; }
+  .thumb-mag .t-row { display: flex; gap: 4px; align-items: flex-start; }
+  .thumb-mag .t-num { font-family: Georgia, serif; font-size: 14px; font-weight: 900; color: rgba(232,104,42,0.2); line-height: 1; }
+  .thumb-mag .t-lines { flex: 1; display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+  .thumb-mag .t-line2 { height: 3px; background: #1e1812; opacity: 0.5; border-radius: 1px; }
+
+  .thumb-xhs {
+    background: linear-gradient(135deg, #ffe0d6, #ffcab8);
+    height: 100%;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    align-items: center;
+  }
+  .thumb-xhs .x-title { font-size: 8px; font-weight: 700; color: #d44; margin-top: 4px; }
+  .thumb-xhs .x-card { width: 90%; background: rgba(255,255,255,0.8); border-radius: 6px; padding: 5px 7px; display: flex; gap: 5px; align-items: center; }
+  .thumb-xhs .x-emoji { font-size: 10px; }
+  .thumb-xhs .x-lines { flex: 1; }
+  .thumb-xhs .x-l { height: 3px; background: rgba(0,0,0,0.3); border-radius: 1px; margin-bottom: 2px; }
+
+  .thumb-mor {
+    background: #f0ede8;
+    height: 100%;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .thumb-mor .m-bar { width: 24px; height: 3px; border-radius: 2px; }
+  .thumb-mor .m-title { height: 8px; border-radius: 2px; }
+  .thumb-mor .m-sub { height: 5px; border-radius: 2px; opacity: 0.6; }
+  .thumb-mor .m-dot-row { display: flex; gap: 4px; margin-top: 4px; }
+  .thumb-mor .m-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  .thumb-min {
+    background: #fff;
+    height: 100%;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+  .thumb-min .n-big { font-size: 22px; font-weight: 900; color: #111; line-height: 1; }
+  .thumb-min .n-line { height: 1px; background: #111; margin: 4px 0; }
+  .thumb-min .n-sm { height: 3px; background: #111; border-radius: 1px; opacity: 0.4; }
+
+  /* ── SIZE CARD ── */
+  .card-size { grid-area: size; display: flex; flex-direction: column; gap: 14px; }
+  .card-count { grid-area: count; display: flex; flex-direction: column; gap: 14px; }
+
+  .opt-group { display: flex; flex-direction: column; gap: 8px; }
+  .opt-btn {
+    background: var(--card-2);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    padding: 10px 14px;
+    color: var(--text-2);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: inherit;
+  }
+  .opt-btn:hover { border-color: var(--border-hover); color: var(--text); }
+  .opt-btn.active { border-color: var(--accent); color: var(--text); background: var(--accent-dim); }
+  .opt-icon { font-size: 14px; }
+  .opt-label { font-weight: 600; }
+  .opt-sub { font-size: 11px; color: var(--text-3); margin-left: auto; }
+  .opt-btn.active .opt-sub { color: var(--accent); opacity: 0.7; }
+
+  /* ── GENERATE CARD ── */
+  .card-gen {
+    grid-area: gen;
+    padding: 20px 28px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  #gen-btn {
+    flex: 1;
+    height: 56px;
+    background: var(--accent);
+    border: none;
+    border-radius: 16px;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+  #gen-btn:hover:not(:disabled) { background: #f07030; transform: scale(1.02); }
+  #gen-btn:active:not(:disabled) { transform: scale(0.97); }
+  #gen-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  #gen-btn .btn-icon { font-size: 20px; }
+
+  /* Loading shimmer */
+  #gen-btn.loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%);
+    animation: shimmer 1.2s infinite;
+  }
+  @keyframes shimmer {
+    from { transform: translateX(-100%); }
+    to   { transform: translateX(100%); }
+  }
+
+  .gen-status {
+    font-size: 13px; color: var(--text-2);
+    min-width: 120px; max-width: 240px;
+    text-align: right; line-height: 1.4;
+    word-break: break-all; overflow: hidden;
+  }
+  .gen-status.err { color: #e55; }
+
+  /* ── RESULT CARD ── */
+  .card-result {
+    grid-area: result;
+    display: none;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .card-result.visible {
+    display: flex;
+    animation: slideIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(30px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  .result-header { display: flex; align-items: center; justify-content: space-between; }
+  .result-header h3 { font-size: 15px; font-weight: 600; color: var(--text-2); }
+  .result-count { font-size: 12px; color: var(--accent); }
+
+  .result-grid {
+    display: flex;
+    gap: 20px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .result-item {
+    position: relative;
+    flex-shrink: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    max-height: 600px;
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+  .result-item:hover { transform: translateY(-4px); box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+  .result-item img { display: block; height: 100%; max-height: 600px; width: auto; }
+  .result-item .dl-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 20px;
+    transition: background 0.2s;
+  }
+  .result-item:hover .dl-overlay { background: rgba(0,0,0,0.35); }
+  .dl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--accent);
+    color: #fff;
+    padding: 10px 24px;
+    border-radius: 100px;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .result-item:hover .dl-btn { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="bento">
+
+  <!-- TITLE -->
+  <div class="card card-title">
+    <div class="title-icon">🎨</div>
+    <div class="title-text">
+      <h1>Pretty Card</h1>
+      <p>输入主题，AI 自动设计并生成可视化卡片</p>
+    </div>
+  </div>
+
+  <!-- BRAND -->
+  <div class="card card-brand">
+    <div class="brand-badge">VIBE</div>
+    <div class="brand-sub">CODING · 2025</div>
+  </div>
+
+  <!-- INPUT -->
+  <div class="card card-input">
+    <div class="card-label">内容 / 主题</div>
+    <textarea id="text-input" placeholder="粘贴文本、输入主题或概念描述…
+
+例如：
+· 什么是 Vibe Coding
+· MCP vs CLI 的区别
+· 读书笔记：《原则》核心要点
+· 这周学到的 3 件事" rows="10"></textarea>
+    <div class="input-hint">支持<span> 粘贴长文 </span>·<span> 链接内容 </span>·<span> 读书笔记 </span>· 任意文本</div>
+  </div>
+
+  <!-- STYLE -->
+  <div class="card card-style">
+    <div class="card-label">风格</div>
+    <div class="style-grid">
+
+      <div class="style-option active" data-style="magazine">
+        <div class="style-thumb">
+          <div class="thumb-mag">
+            <div class="t-head"><div class="t-sq"></div><div class="t-line"></div></div>
+            <div class="t-bar"></div>
+            <div class="t-big"></div>
+            <div class="t-big2"></div>
+            <div class="t-sub"></div>
+            <div style="margin-top:4px">
+              <div class="t-row"><div class="t-num">1</div><div class="t-lines"><div class="t-line2" style="width:80%"></div><div class="t-line2" style="width:60%"></div></div></div>
+              <div class="t-row" style="margin-top:3px"><div class="t-num">2</div><div class="t-lines"><div class="t-line2" style="width:70%"></div><div class="t-line2" style="width:50%"></div></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="style-name">杂志风</div>
+      </div>
+
+      <div class="style-option" data-style="xhs">
+        <div class="style-thumb">
+          <div class="thumb-xhs">
+            <div class="x-title">小红书风格</div>
+            <div class="x-card"><div class="x-emoji">✨</div><div class="x-lines"><div class="x-l" style="width:100%"></div><div class="x-l" style="width:70%"></div></div></div>
+            <div class="x-card"><div class="x-emoji">💡</div><div class="x-lines"><div class="x-l" style="width:90%"></div><div class="x-l" style="width:60%"></div></div></div>
+            <div class="x-card"><div class="x-emoji">🎯</div><div class="x-lines"><div class="x-l" style="width:80%"></div><div class="x-l" style="width:50%"></div></div></div>
+          </div>
+        </div>
+        <div class="style-name">小红书</div>
+      </div>
+
+      <div class="style-option" data-style="morandi">
+        <div class="style-thumb">
+          <div class="thumb-mor">
+            <div class="m-bar" style="background:#b8c4c8"></div>
+            <div class="m-title" style="width:85%;background:#b8c4c8"></div>
+            <div class="m-title" style="width:65%;background:#c4a8a0"></div>
+            <div class="m-sub" style="width:90%;background:#a0a898"></div>
+            <div style="height:1px;background:rgba(0,0,0,0.1);margin:4px 0"></div>
+            <div class="m-dot-row">
+              <div class="m-dot" style="background:#b8c4c8"></div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:3px;margin-top:1px"><div class="m-sub" style="width:90%;background:#8a9890"></div><div class="m-sub" style="width:70%;background:#8a9890"></div></div>
+            </div>
+            <div class="m-dot-row">
+              <div class="m-dot" style="background:#c4a8a0"></div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:3px;margin-top:1px"><div class="m-sub" style="width:80%;background:#8a9890"></div><div class="m-sub" style="width:60%;background:#8a9890"></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="style-name">莫兰迪</div>
+      </div>
+
+      <div class="style-option" data-style="minimal">
+        <div class="style-thumb">
+          <div class="thumb-min">
+            <div class="n-big">Min<br>imal</div>
+            <div class="n-line"></div>
+            <div class="n-sm" style="width:90%"></div>
+            <div class="n-sm" style="width:70%"></div>
+            <div class="n-sm" style="width:80%"></div>
+          </div>
+        </div>
+        <div class="style-name">极简</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- SIZE -->
+  <div class="card card-size">
+    <div class="card-label">尺寸</div>
+    <div class="opt-group">
+      <button class="opt-btn active" data-size="portrait">
+        <span class="opt-icon">📱</span>
+        <span class="opt-label">竖版</span>
+        <span class="opt-sub">1080×1350</span>
+      </button>
+      <button class="opt-btn" data-size="square">
+        <span class="opt-icon">⬜</span>
+        <span class="opt-label">方版</span>
+        <span class="opt-sub">1080×1080</span>
+      </button>
+      <button class="opt-btn" data-size="landscape">
+        <span class="opt-icon">🖥</span>
+        <span class="opt-label">横版</span>
+        <span class="opt-sub">1920×1080</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- COUNT -->
+  <div class="card card-count">
+    <div class="card-label">张数</div>
+    <div class="opt-group">
+      <button class="opt-btn active" data-count="1">
+        <span class="opt-icon">1️⃣</span>
+        <span class="opt-label">1 张</span>
+      </button>
+      <button class="opt-btn" data-count="2">
+        <span class="opt-icon">2️⃣</span>
+        <span class="opt-label">2 张</span>
+        <span class="opt-sub">双版本</span>
+      </button>
+      <button class="opt-btn" data-count="3">
+        <span class="opt-icon">3️⃣</span>
+        <span class="opt-label">3 张</span>
+        <span class="opt-sub">多构图</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- GENERATE -->
+  <div class="card card-gen">
+    <button id="gen-btn">
+      <span class="btn-icon">✦</span>
+      <span id="btn-text">生成卡片</span>
+    </button>
+    <div class="gen-status" id="gen-status"></div>
+  </div>
+
+  <!-- RESULT -->
+  <div class="card card-result" id="result-card">
+    <div class="result-header">
+      <h3>生成结果</h3>
+      <span class="result-count" id="result-count"></span>
+    </div>
+    <div class="result-grid" id="result-grid"></div>
+  </div>
+
+</div>
+
+<script>
+let selectedStyle = 'magazine';
+let selectedSize  = 'portrait';
+let selectedCount = 1;
+
+// Style selector
+document.querySelectorAll('.style-option').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.style-option').forEach(e => e.classList.remove('active'));
+    el.classList.add('active');
+    selectedStyle = el.dataset.style;
+  });
+});
+
+// Size selector
+document.querySelectorAll('[data-size]').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('[data-size]').forEach(e => e.classList.remove('active'));
+    el.classList.add('active');
+    selectedSize = el.dataset.size;
+  });
+});
+
+// Count selector
+document.querySelectorAll('[data-count]').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('[data-count]').forEach(e => e.classList.remove('active'));
+    el.classList.add('active');
+    selectedCount = parseInt(el.dataset.count);
+  });
+});
+
+// Generate
+const genBtn    = document.getElementById('gen-btn');
+const btnText   = document.getElementById('btn-text');
+const genStatus = document.getElementById('gen-status');
+const resultCard = document.getElementById('result-card');
+const resultGrid = document.getElementById('result-grid');
+const resultCount = document.getElementById('result-count');
+
+genBtn.addEventListener('click', async () => {
+  const text = document.getElementById('text-input').value.trim();
+  if (!text) {
+    shake(genBtn);
+    genStatus.textContent = '请先输入内容';
+    genStatus.className = 'gen-status err';
+    return;
+  }
+
+  setLoading(true);
+  genStatus.className = 'gen-status';
+  const started = Date.now();
+
+  try {
+    const res = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, style: selectedStyle, size: selectedSize, count: selectedCount })
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      // 截断过长错误，避免撑爆布局
+      const short = data.error.length > 80
+        ? data.error.slice(0, 80) + '…'
+        : data.error;
+      genStatus.textContent = '⚠ ' + short;
+      genStatus.className = 'gen-status err';
+      console.error('[pretty-card error]', data.error);
+    } else {
+      const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+      genStatus.textContent = `完成 · ${elapsed}s`;
+      showResults(data.results);
+    }
+  } catch (e) {
+    genStatus.textContent = '连接失败，请检查服务器';
+    genStatus.className = 'gen-status err';
+  } finally {
+    setLoading(false);
+  }
+});
+
+function setLoading(on) {
+  genBtn.disabled = on;
+  genBtn.classList.toggle('loading', on);
+  btnText.textContent = on ? '生成中…' : '生成卡片';
+}
+
+function showResults(results) {
+  resultGrid.innerHTML = '';
+  results.forEach(r => {
+    const wrap = document.createElement('div');
+    wrap.className = 'result-item';
+
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + r.image;
+    img.alt = `卡片 ${r.index}`;
+
+    const overlay = document.createElement('div');
+    overlay.className = 'dl-overlay';
+
+    const dl = document.createElement('a');
+    dl.className = 'dl-btn';
+    dl.href = img.src;
+    dl.download = `pretty-card-${r.index}.png`;
+    dl.innerHTML = '↓ 下载';
+
+    overlay.append(dl);
+    wrap.append(img, overlay);
+    resultGrid.append(wrap);
+  });
+
+  resultCount.textContent = `${results.length} 张`;
+  resultCard.classList.add('visible');
+  setTimeout(() => resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+}
+
+function shake(el) {
+  el.style.animation = 'none';
+  el.offsetHeight;
+  el.style.animation = 'shake 0.35s ease';
+  setTimeout(() => el.style.animation = '', 400);
+}
+
+const style = document.createElement('style');
+style.textContent = `
+  @keyframes shake {
+    0%,100%{ transform:translateX(0) }
+    20%{ transform:translateX(-6px) }
+    40%{ transform:translateX(6px) }
+    60%{ transform:translateX(-4px) }
+    80%{ transform:translateX(4px) }
+  }`;
+document.head.append(style);
+</script>
+</body>
+</html>
